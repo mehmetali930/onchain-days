@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Onchain Days</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f8f4;color:#142121;font:16px/1.55 system-ui,sans-serif}header{min-height:72px;padding:12px 5vw;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #dce2ea}.logo{display:flex;align-items:center;gap:10px}.logo i{width:16px;height:16px;background:#174afc}button{font:inherit;font-weight:650;border:0;border-radius:12px;background:#174afc;color:white;padding:12px 18px;cursor:pointer}button:disabled{opacity:.6;cursor:default}header button,#deploy{background:#172426}main{width:min(92%,540px);margin:auto;text-align:center;min-height:calc(100svh - 72px);display:flex;flex-direction:column;align-items:center;justify-content:center}.row{width:min(100%,390px);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.row button{width:100%;min-height:72px;font-size:26px}.date,footer,small{font-size:14px;color:#48595b}.date{margin-bottom:16px}small{display:grid;gap:4px;margin-top:8px}a{color:#1642ce}aside{padding:16px;background:white;border:1px solid #dce2ea;border-radius:14px;margin-top:16px}aside p{margin:6px 0}footer{padding:12px}#message:empty{display:none}
+</style><header><b class="logo"><i></i>Onchain Days</b><button id="wallet">Cüzdan bağla</button></header><main><div class="date" id="date"></div><div class="row"><div><button id="gm">GM</button><small id="gmInfo"></small></div>
+<div><button id="deploy">Deploy</button><small id="deployInfo"></small></div></div>
+<aside id="review" hidden><strong id="title"></strong><p>Uygulama ücreti ve gönderilen tutar: 0 ETH</p><p id="estimate"></p><p>L1 veri bedeli ve varsa diğer ağ ücretleri eklenir. Göndermeden önce cüzdanındaki toplamı kontrol et.</p><button id="submit">Cüzdanda onayla</button></aside>
+<p id="message" role="status"></p><footer>Base Mainnet · Görev geçmişi bu tarayıcıda, cüzdan adresine göre saklanır. Gün 00.00 UTC’de yenilenir.</footer></main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id), p=window.ethereum, base='0x2105';
+const names={gm:'Günlük GM',deploy:'Kontrat deploy'};
+const day=()=>new Date().toISOString().slice(0,10);
+const rpc=(method,params=[])=>p.request({method,params});
+let account='',selected=null,busy=false;
+const key=(task,d)=>['base-gunluk-v1',account.toLowerCase(),task,task==='gm'?d:'once'].join('/');
+const read=(task,d)=>JSON.parse(localStorage.getItem(key(task,d))||'null');
+function render(){
+ el('date').textContent=new Date().toLocaleDateString('tr-TR',{dateStyle:'long',timeZone:'UTC'})+' · Base Mainnet';
+ for(const task of Object.keys(names)){
+ const record=account&&read(task,day()), info=el(task+'Info'); info.replaceChildren();
+ el(task).disabled=busy||!!(record&&!record.failed);
+ if(record){
+ const link=document.createElement('a');
+ link.href='https://basescan.org/tx/'+record.hash;
+ link.target='_blank';link.rel='noopener noreferrer';
+ const status=record.failed?'Başarısız':record.done?'Onaylandı':'Onay bekleniyor';
+ info.append(status,link);
+ link.textContent='BaseScan’de TX ↗';
+ if(record.contract){
+ const contract=document.createElement('a');
+ contract.href='https://basescan.org/address/'+record.contract;
+ contract.target='_blank';contract.rel='noopener noreferrer';contract.textContent='Kontratı gör ↗';info.append(contract);
+ }
+ }
+ }
+ el('wallet').disabled=busy||!!account;el('wallet').textContent=account?account.slice(0,6)+'…'+account.slice(-4):'Cüzdan bağla';
+}
+async function connect(){
+ if(!p)throw Error('Bu sayfayı Ethereum uyumlu cüzdanının tarayıcısında veya cüzdan eklentisiyle aç.');
+ const addresses=await rpc('eth_requestAccounts');
+ if(await rpc('eth_chainId')!==base)await rpc('wallet_switchEthereumChain',[{chainId:base}]);
+ if(await rpc('eth_chainId')!==base)throw Error('Devam etmek için Base Mainnet seç.');
+ const current=await rpc('eth_accounts');if(!current[0]||current[0].toLowerCase()!==addresses[0]?.toLowerCase())throw Error('Cüzdan değişti. Tekrar bağlan.');
+ account=current[0];localStorage.setItem('base-gunluk-storage','1');render();
+}
+function tx(task){return task==='gm'?{from:account,to:'0x0000000000000000000000000000000000000004',value:'0x0',data:'0x474d'}:
+// Init copies the 11-byte runtime. Runtime returns the two ASCII bytes GM.
+ {from:account,value:'0x0',data:'0x600b600c600039600b6000f361474d6000526002601ef3'};}
+async function run(fn){
+ if(busy)return;busy=true;el('submit').disabled=true;
+ try{render();el('message').textContent='';await fn();}
+ catch(e){el('message').textContent=e.code===4001?'Cüzdan isteği iptal edildi.':e.message||'İşlem tamamlanamadı.';}
+ finally{busy=false;el('submit').disabled=false;render();}
+}
+async function quote(task){
+ selected=null;el('review').hidden=true;await connect();
+ const previous=read(task,day());if(previous&&!previous.failed)return;
+ const [gas,price]=await Promise.all([rpc('eth_estimateGas',[tx(task)]),rpc('eth_gasPrice')]);
+ const wei=BigInt(gas)*BigInt(price),digits=wei.toString().padStart(19,'0');
+ el('estimate').textContent='Tahmini L2 yürütme bedeli: '+digits.slice(0,-18)+','+digits.slice(-18).replace(/0+$/,'').padEnd(1,'0')+' ETH';
+ selected={task,account,date:day()};el('title').textContent=names[task];el('review').hidden=false;
+}
+async function send(){
+ const q=selected;if(!q)return;
+ if(q.date!==day()||q.account!==account||(read(q.task,q.date)&&!read(q.task,q.date).failed)||await rpc('eth_chainId')!==base||(await rpc('eth_accounts'))[0]?.toLowerCase()!==account.toLowerCase())throw Error('Gün, cüzdan veya ağ değişti. Ücreti tekrar görüntüle.');
+ const storageKey=key(q.task,q.date);const hash=await rpc('eth_sendTransaction',[{...tx(q.task),chainId:base}]);
+ if(!/^0x[0-9a-f]{64}$/i.test(hash))throw Error('İşlem kimliği alınamadı. Cüzdan geçmişini kontrol et.');
+ localStorage.setItem(storageKey,JSON.stringify({hash}));selected=null;el('review').hidden=true;el('message').textContent='İşlem gönderildi. Base onayı bekleniyor.';
+}
+async function poll(){
+ if(!account||busy)return;
+ try{if(await rpc('eth_chainId')!==base)return;
+ for(const task of Object.keys(names)){
+ const d=day(),k=key(task,d),r=read(task,d);if(!r||r.done||r.failed)continue;
+ const receipt=await rpc('eth_getTransactionReceipt',[r.hash]);if(!receipt||localStorage.getItem(k)!==JSON.stringify(r))continue;
+ if(BigInt(receipt.status)===0n){localStorage.setItem(k,JSON.stringify({...r,failed:true}));el('message').textContent='İşlem zincirde başarısız oldu. Tekrar deneyebilirsin.';}
+ else if(task==='deploy'&&!receipt.contractAddress){el('message').textContent='Kontrat adresi doğrulanamadı. İşlem kaydını kontrol et.';}
+ else{localStorage.setItem(k,JSON.stringify({...r,done:true,contract:receipt.contractAddress||null}));el('message').textContent=names[task]+' tamamlandı.';}
+ }render();}catch{el('message').textContent='Onay henüz kontrol edilemedi. Yeniden denenecek.';}
+}
+el('wallet').onclick=()=>run(connect);for(const task of Object.keys(names))el(task).onclick=()=>run(()=>quote(task));el('submit').onclick=()=>run(send);
+p?.on?.('accountsChanged',()=>{selected=null;account='';el('review').hidden=true;render();});
+p?.on?.('chainChanged',()=>{selected=null;account='';el('review').hidden=true;render();});
+setInterval(()=>{render();poll();},5000);render();
+</script></html>
