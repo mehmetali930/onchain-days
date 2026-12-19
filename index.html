@@ -2,10 +2,11 @@
 <html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Onchain Days</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f7f8f4;color:#142121;font:16px/1.55 system-ui,sans-serif}header{min-height:72px;padding:12px 5vw;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #dce2ea}.logo{display:flex;align-items:center;gap:10px}.logo i{width:16px;height:16px;background:#174afc}button{font:inherit;font-weight:650;border:0;border-radius:12px;background:#174afc;color:white;padding:12px 18px;cursor:pointer}button:disabled{opacity:.6;cursor:default}header button,#deploy{background:#172426}main{width:min(92%,540px);margin:auto;text-align:center;min-height:calc(100svh - 72px);display:flex;flex-direction:column;align-items:center;justify-content:center}.row{width:min(100%,390px);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.row button{width:100%;min-height:72px;font-size:26px}.date,footer,small{font-size:14px;color:#48595b}.date{margin-bottom:16px}small{display:grid;gap:4px;margin-top:8px}a{color:#1642ce}aside{padding:16px;background:white;border:1px solid #dce2ea;border-radius:14px;margin-top:16px}aside p{margin:6px 0}footer{padding:12px}#message:empty{display:none}
-</style><header><b class="logo"><i></i>Onchain Days</b><button id="wallet">Cüzdan bağla</button></header><main><div class="date" id="date"></div><div class="row"><div><button id="gm">GM</button><small id="gmInfo"></small></div>
+.base-mark{width:48px;height:48px;background:#0000ff;margin-bottom:12px}.network{font-size:20px;margin-bottom:3px}
+</style><header><b class="logo"><i></i>Onchain Days</b><button id="wallet">Cüzdan bağla</button></header><main><div class="base-mark" aria-hidden="true"></div><strong class="network">Base Mainnet</strong><div class="date" id="date"></div><div class="row"><div><button id="gm">GM</button><small id="gmInfo"></small></div>
 <div><button id="deploy">Deploy</button><small id="deployInfo"></small></div></div>
 <aside id="review" hidden><strong id="title"></strong><p>Uygulama ücreti ve gönderilen tutar: 0 ETH</p><p id="estimate"></p><p>L1 veri bedeli ve varsa diğer ağ ücretleri eklenir. Göndermeden önce cüzdanındaki toplamı kontrol et.</p><button id="submit">Cüzdanda onayla</button></aside>
-<p id="message" role="status"></p><footer>Base Mainnet · Görev geçmişi bu tarayıcıda, cüzdan adresine göre saklanır. Gün 00.00 UTC’de yenilenir.</footer></main>
+<p id="message" role="status"></p><footer>Görev geçmişi bu tarayıcıda, cüzdan adresine göre saklanır. Gün 00.00 UTC’de yenilenir.</footer></main>
 <script>
 'use strict';
 const el=id=>document.getElementById(id), p=window.ethereum, base='0x2105';
@@ -16,7 +17,7 @@ let account='',selected=null,busy=false;
 const key=(task,d)=>['base-gunluk-v1',account.toLowerCase(),task,task==='gm'?d:'once'].join('/');
 const read=(task,d)=>JSON.parse(localStorage.getItem(key(task,d))||'null');
 function render(){
- el('date').textContent=new Date().toLocaleDateString('tr-TR',{dateStyle:'long',timeZone:'UTC'})+' · Base Mainnet';
+ el('date').textContent=new Date().toLocaleDateString('tr-TR',{dateStyle:'long',timeZone:'UTC'});
  for(const task of Object.keys(names)){
  const record=account&&read(task,day()), info=el(task+'Info'); info.replaceChildren();
  el(task).disabled=busy||!!(record&&!record.failed);
