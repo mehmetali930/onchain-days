@@ -84,9 +84,11 @@ async function connect(){
  const current=await rpc('eth_accounts');if(!current[0]||current[0].toLowerCase()!==addresses[0]?.toLowerCase())throw Error('Your wallet account changed. Connect again.');
  account=current[0];localStorage.setItem('base-gunluk-storage','1');render();
 }
-function tx(task){return task==='gm'?{from:account,to:gmContract,value:'0x0',data:'0x474d'}:
+// ERC-8021 schema 0 attribution for bc_xtp980p7.
+const builderSuffix='62635f78747039383070370b0080218021802180218021802180218021';
+function tx(task){return task==='gm'?{from:account,to:gmContract,value:'0x0',data:'0xc0129d43'+builderSuffix}:
 // Init copies the 11-byte runtime. Runtime returns the two ASCII bytes GM.
- {from:account,value:'0x0',data:'0x600b600c600039600b6000f361474d6000526002601ef3'};}
+ {from:account,value:'0x0',data:'0x600b600c600039600b6000f361474d6000526002601ef3'+builderSuffix};}
 async function run(fn){
  if(busy)return;busy=true;el('submit').disabled=true;
  try{render();el('message').textContent='';await fn();}
